@@ -79,11 +79,16 @@ jobs:
         with:
           name: DemoPackages
 
-      # The release appears with its zip attached, so the latest release
-      # always has one.
+      # A pushed tag gets a new release with the zip attached. A release
+      # made by hand on GitHub creates its tag, which starts this run too:
+      # the zip is added to that release, replacing one attached before.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME" DemoPackages.zip
-          --repo "$GITHUB_REPOSITORY" --title "Demo packages $GITHUB_REF_NAME" --generate-notes
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release upload "$GITHUB_REF_NAME" DemoPackages.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" DemoPackages.zip --repo "$GITHUB_REPOSITORY" \
+              --title "Demo packages $GITHUB_REF_NAME" --generate-notes
+          fi
