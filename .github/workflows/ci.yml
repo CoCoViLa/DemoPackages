@@ -1,0 +1,89 @@
+name: CI
+
+# Checks that every demo scheme synthesizes and compiles with CoCoViLa's
+# master, and packs the demos into DemoPackages.zip. A pushed tag (v1, v2,
+# ...) publishes that zip as a release: CoCoViLa downloads the latest one
+# from releases/latest/download/DemoPackages.zip.
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Synthesize and compile every scheme
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: packages/DemoPackages
+
+      - uses: actions/checkout@v7
+        with:
+          repository: CoCoViLa/CoCoViLa
+          path: cocovila
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: cocovila/pom.xml
+
+      # Schemes with known problems, such as those in _unmaintained, are
+      # listed and skipped in the test's KNOWN_ISSUES.
+      - name: Synthesize and compile every scheme
+        working-directory: cocovila
+        run: >
+          ./mvnw -B test -Dtest=PackageCompatibilityTest -Dsurefire.failIfNoSpecifiedTests=false
+          -Dcocovila.packages="$GITHUB_WORKSPACE/packages"
+
+  package:
+    name: Pack DemoPackages.zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The package folders at the top of the zip, without _unmaintained
+      # and without the repository's own files (.git, .github).
+      - name: Pack DemoPackages.zip
+        run: |
+          zip -rq -X DemoPackages.zip . -x '.*' '_unmaintained/*'
+          unzip -Z1 DemoPackages.zip | cut -d/ -f1 | sort -u
+          if unzip -Z1 DemoPackages.zip | grep -E '^(\.|_unmaintained/)'; then
+            echo "::error::DemoPackages.zip holds files it should not"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DemoPackages
+          path: DemoPackages.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: DemoPackages
+
+      # The release appears with its zip attached, so the latest release
+      # always has one.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" DemoPackages.zip
+          --repo "$GITHUB_REPOSITORY" --title "Demo packages $GITHUB_REF_NAME" --generate-notes
