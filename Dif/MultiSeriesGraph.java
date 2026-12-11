@@ -27,6 +27,11 @@ class MultiSeriesGraph {
     XYPlot plot;
     boolean isInitialized;
 
+    // The parameters may come before the first point creates the chart.
+    boolean hasParams;
+    float paramLineThickness;
+    boolean paramAxisAlwaysIncludeZero, paramShowSeparateAxis;
+
     MultiSeriesGraph() {
     }
 
@@ -41,6 +46,9 @@ class MultiSeriesGraph {
                 dataset, PlotOrientation.VERTICAL, true, true, false );
 
         plot = chart.getXYPlot();
+        if ( hasParams ) {
+            applyParams();
+        }
 
         frame = new ChartFrame( "Graph", chart );
         frame.addWindowListener( new WindowAdapter() {
@@ -61,21 +69,31 @@ class MultiSeriesGraph {
     public void updateParams( float lineThickness,
             boolean axisAlwaysIncludeZero, boolean showSeparateAxis ) {
 
-        plot.getRenderer().setStroke( new BasicStroke( lineThickness ) );
+        paramLineThickness = lineThickness;
+        paramAxisAlwaysIncludeZero = axisAlwaysIncludeZero;
+        paramShowSeparateAxis = showSeparateAxis;
+        hasParams = true;
+        if ( plot != null ) {
+            applyParams();
+        }
+    }
+
+    private void applyParams() {
+        plot.getRenderer().setStroke( new BasicStroke( paramLineThickness ) );
 
         NumberAxis domainAxis = (NumberAxis) plot.getDomainAxis();
-        domainAxis.setAutoRangeIncludesZero( axisAlwaysIncludeZero );
+        domainAxis.setAutoRangeIncludesZero( paramAxisAlwaysIncludeZero );
 
-        if ( showSeparateAxis && dataset.getSeriesCount() > 1 ) {
+        if ( paramShowSeparateAxis && dataset.getSeriesCount() > 1 ) {
             for ( int i = 0, len = dataset.getSeriesCount(); i < len; i++ ) {
                 NumberAxis axis = new NumberAxis( dataset.getSeries( i )
                         .getKey().toString() );
-                axis.setAutoRangeIncludesZero( axisAlwaysIncludeZero );
+                axis.setAutoRangeIncludesZero( paramAxisAlwaysIncludeZero );
                 plot.setRangeAxis( i, axis );
             }
         } else {
             NumberAxis rangeAxis = (NumberAxis) plot.getRangeAxis();
-            rangeAxis.setAutoRangeIncludesZero( axisAlwaysIncludeZero );
+            rangeAxis.setAutoRangeIncludesZero( paramAxisAlwaysIncludeZero );
         }
     }
 
